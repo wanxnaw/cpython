@@ -381,16 +381,28 @@ latex_engine = 'xelatex'
 latex_elements = {
     # For the LaTeX preamble.
     'preamble': r'''
+\usepackage{etoolbox}
+\AtBeginEnvironment{sphinxVerbatim}{\fontsize{9pt}{10pt}\selectfont}
+\usepackage{fontspec}
+\defaultfontfeatures[\\rmfamily,\\sffamily,\\ttfamily]{}
+\setmainfont{Noto Serif}
+\setsansfont{Noto Sans}
+\setmonofont{Cascadia Code}
 \authoraddress{
   \sphinxstrong{Python Software Foundation}\\
   Email: \sphinxemail{docs@python.org}
 }
 \setcounter{tocdepth}{2}
 ''',
+    'sphinxsetup': '''
+        hmargin=0.5in, vmargin=1in,
+        parsedliteralwraps=true,
+        verbatimhintsturnover=false,
+    ''',
     # The paper size ('letterpaper' or 'a4paper').
     'papersize': 'a4paper',
     # The font size ('10pt', '11pt' or '12pt').
-    'pointsize': '10pt',
+    'pointsize': '11pt',
     'maxlistdepth': '8',  # See https://github.com/python/cpython/issues/139588
 }
 
@@ -398,74 +410,95 @@ latex_elements = {
 # (source start file, target name, title, author, document class [howto/manual]).
 latex_documents = [
     (
-        'c-api/index',
-        'c-api.tex',
-        'The Python/C API',
+        'whatsnew/' + version,
+        '1_whatsnew.tex',
+        'What\'s New in Python',
         _doc_authors,
-        'manual',
-    ),
-    (
-        'extending/index',
-        'extending.tex',
-        'Extending and Embedding Python',
-        _doc_authors,
-        'manual',
-    ),
-    (
-        'installing/index',
-        'installing.tex',
-        'Installing Python Modules',
-        _doc_authors,
-        'manual',
-    ),
-    (
-        'builtins/index',
-        'builtins.tex',
-        'Python Built-ins Reference',
-        _doc_authors,
-        'manual',
-    ),
-    (
-        'library/index',
-        'library.tex',
-        'The Python Library Reference',
-        _doc_authors,
-        'manual',
-    ),
-    (
-        'reference/index',
-        'reference.tex',
-        'The Python Language Reference',
-        _doc_authors,
-        'manual',
+        'howto',
     ),
     (
         'tutorial/index',
-        'tutorial.tex',
+        '2_tutorial.tex',
         'Python Tutorial',
         _doc_authors,
         'manual',
     ),
     (
         'using/index',
-        'using.tex',
+        '3_using.tex',
         'Python Setup and Usage',
         _doc_authors,
         'manual',
     ),
     (
+        'reference/index',
+        '4_reference.tex',
+        'The Python Language Reference',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'builtins/index',
+        '5_builtins.tex',
+        'Python Built-ins Reference',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'library/index',
+        '6_library.tex',
+        'The Python Library Reference',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'extending/index',
+        '7_extending.tex',
+        'Extending and Embedding Python',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'c-api/index',
+        '8_c-api.tex',
+        'The Python/C API',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'installing/index',
+        '9_installing.tex',
+        'Installing Python Modules',
+        _doc_authors,
+        'manual',
+    ),
+    (
+        'howto/index',
+        '10_howto.tex',
+        'Howtos',
+        _doc_authors,
+        'howto',
+    ),
+    (
         'faq/index',
-        'faq.tex',
+        '11_faq.tex',
         'Python Frequently Asked Questions',
         _doc_authors,
         'manual',
     ),
     (
-        'whatsnew/' + version,
-        'whatsnew.tex',
-        'What\'s New in Python',
+        'python',
+        '12_python.tex',
+        'The Python Documentation',
         _doc_authors,
-        'howto',
+        'manual',
+    ),
+    (
+        'others',
+        '13_others.tex',
+        'The Python Documentation  --others',
+        _doc_authors,
+        'manual',
     ),
 ]
 # Collect all HOWTOs individually
