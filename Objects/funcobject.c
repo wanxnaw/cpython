@@ -323,7 +323,7 @@ _PyFunction_SetVersion(PyFunctionObject *func, uint32_t version)
     assert(version >= FUNC_VERSION_FIRST_VALID);
     // This should only be called from MAKE_FUNCTION. No code is specialized
     // based on the version, so we do not need to stop the world to set it.
-    func->func_version = version;
+    FT_ATOMIC_STORE_UINT32_RELAXED(func->func_version, version);
 #ifndef Py_GIL_DISABLED
     PyInterpreterState *interp = _PyInterpreterState_GET();
     struct _func_version_cache_item *slot = get_cache_item(interp, version);
@@ -347,7 +347,7 @@ func_clear_version(PyInterpreterState *interp, PyFunctionObject *func)
         // Leave slot->code alone, there may be use for it.
     }
 #endif
-    func->func_version = FUNC_VERSION_CLEARED;
+    func->func_version = FUNC_VERSION_UNSET;
 }
 
 void
@@ -370,7 +370,7 @@ _PyFunction_ClearCodeByVersion(uint32_t version)
 uint32_t
 _PyFunction_GetVersionForCurrentState(PyFunctionObject *func)
 {
-    return func->func_version;
+    return FT_ATOMIC_LOAD_UINT32_ACQUIRE(func->func_version);
 }
 
 PyObject *
@@ -452,10 +452,16 @@ PyFunction_SetVectorcall(PyFunctionObject *func, vectorcallfunc vectorcall)
 {
     assert(func != NULL);
     PyInterpreterState *interp = _PyInterpreterState_GET();
-    _PyEval_StopTheWorld(interp);
+
+    FT_ATOMIC_STORE_PTR_RELEASE(func->vectorcall, vectorcall);
+#ifdef Py_GIL_DISABLED
+    // As documented functions using PyFunction_SetVectorcall shouldn't be
+    // altering the behavior of the unmodified vectorcall function. We can
+    // race with the update but it will be seen eventually.
+    FT_ATOMIC_STORE_UINT32_RELEASE(func->func_version, FUNC_VERSION_UNSET);
+#else
     func_clear_version(interp, func);
-    func->vectorcall = vectorcall;
-    _PyEval_StartTheWorld(interp);
+#endif
 }
 
 PyObject *
@@ -560,11 +566,18 @@ func_get_annotation_dict(PyFunctionObject *op)
 {
     _Py_CRITICAL_SECTION_ASSERT_OBJECT_LOCKED(op);
     if (op->func_annotations == NULL) {
-        if (op->func_annotate == NULL || !PyCallable_Check(op->func_annotate)) {
+        PyObject *annotate = op->func_annotate;
+        if (annotate == NULL || !PyCallable_Check(annotate)) {
             Py_RETURN_NONE;
         }
+        // Calling __annotate__ can run arbitrary code which may replace
+        // func_annotate or func_annotations, either directly or from another
+        // thread while the critical section is suspended.  Keep the callable
+        // alive during the call.
+        Py_INCREF(annotate);
         PyObject *one = _PyLong_GetOne();
-        PyObject *ann_dict = _PyObject_CallOneArg(op->func_annotate, one);
+        PyObject *ann_dict = _PyObject_CallOneArg(annotate, one);
+        Py_DECREF(annotate);
         if (ann_dict == NULL) {
             return NULL;
         }
@@ -575,13 +588,22 @@ func_get_annotation_dict(PyFunctionObject *op)
             Py_DECREF(ann_dict);
             return NULL;
         }
+        if (op->func_annotations != NULL) {
+            // Annotations were set during the call, keep them.
+            Py_DECREF(ann_dict);
+            assert(PyDict_Check(op->func_annotations));
+            return op->func_annotations;
+        }
         _PyObject_XSetRefDelayed(&op->func_annotations, ann_dict);
         return ann_dict;
     }
     if (PyTuple_CheckExact(op->func_annotations)) {
-        PyObject *ann_tuple = op->func_annotations;
+        // Keep the tuple alive while building the dict, since it can be
+        // replaced if the critical section is suspended.
+        PyObject *ann_tuple = Py_NewRef(op->func_annotations);
         PyObject *ann_dict = PyDict_New();
         if (ann_dict == NULL) {
+            Py_DECREF(ann_tuple);
             return NULL;
         }
 
@@ -594,10 +616,12 @@ func_get_annotation_dict(PyFunctionObject *op)
 
             if (err < 0) {
                 Py_DECREF(ann_dict);
+                Py_DECREF(ann_tuple);
                 return NULL;
             }
         }
         _PyObject_XSetRefDelayed(&op->func_annotations, ann_dict);
+        _PyObject_XDecRefDelayed(ann_tuple);
     }
     assert(PyDict_Check(op->func_annotations));
     return op->func_annotations;
@@ -1078,6 +1102,7 @@ static PyGetSetDef func_getsetlist[] = {
 */
 
 /*[clinic input]
+@vectorcall
 @classmethod
 function.__new__ as func_new
     code: object(type="PyCodeObject *", subclass_of="&PyCode_Type")
@@ -1100,7 +1125,7 @@ static PyObject *
 func_new_impl(PyTypeObject *type, PyCodeObject *code, PyObject *globals,
               PyObject *name, PyObject *defaults, PyObject *closure,
               PyObject *kwdefaults)
-/*[clinic end generated code: output=de72f4c22ac57144 input=20c9c9f04ad2d3f2]*/
+/*[clinic end generated code: output=de72f4c22ac57144 input=264767a5dc845c90]*/
 {
     PyFunctionObject *newfunc;
     Py_ssize_t nclosure;
@@ -1308,6 +1333,7 @@ PyTypeObject PyFunction_Type = {
     0,                                          /* tp_init */
     0,                                          /* tp_alloc */
     func_new,                                   /* tp_new */
+    .tp_vectorcall = func_vectorcall,
 };
 
 
